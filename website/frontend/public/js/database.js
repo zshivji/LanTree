@@ -114,6 +114,10 @@ function provenanceFromGenomeId(genomeId) {
 }
 
 function normalizeDatabaseRow(row, defaultProvenance = "") {
+  const genomeId = row.GenomeID ?? row.Genome ?? ""
+  const provenance =
+    row.Provenance || provenanceFromGenomeId(genomeId) || defaultProvenance
+  const isUserUpload = provenance === "USER_UPLOAD"
   const taxonomy =
     row["GTDB Taxonomy"] ?? row.gtdb_taxonomy ?? row.GTDB ?? ""
   const metalDependence =
@@ -123,15 +127,16 @@ function normalizeDatabaseRow(row, defaultProvenance = "") {
 
   return {
     ...row,
-    GenomeID: row.GenomeID ?? row.Genome ?? "",
+    GenomeID: genomeId,
     Contig: row.Contig ?? row.contig ?? "",
     "GTDB Taxonomy": taxonomy,
     "Isolation Source":
       row["Isolation Source"] ?? row.ncbi_isolation_source ?? "",
-    Organism: row.Organism ?? organismFromTaxonomy(taxonomy),
+    Organism: isUserUpload
+      ? genomeId
+      : row.Organism ?? organismFromTaxonomy(taxonomy),
     MetalDependence: metalDependence,
-    Provenance:
-      row.Provenance || provenanceFromGenomeId(row.GenomeID ?? row.Genome) || defaultProvenance,
+    Provenance: provenance,
   }
 }
 
@@ -160,10 +165,14 @@ function buildRowNode(row, idx) {
 
   if (genomeA) {
     genomeA.textContent = GenomeIDRaw
-    genomeA.href = GenomeIDRaw
-      ? `https://gtdb.ecogenomic.org/genome?gid=${encodeURIComponent(GenomeIDRaw)}`
-      : "#"
     genomeA.setAttribute("translate", "no")
+    if (row.Provenance === "USER_UPLOAD") {
+      genomeA.replaceWith(document.createTextNode(GenomeIDRaw))
+    } else {
+      genomeA.href = GenomeIDRaw
+        ? `https://gtdb.ecogenomic.org/genome?gid=${encodeURIComponent(GenomeIDRaw)}`
+        : "#"
+    }
   }
 
   // Fill row text cells using a selector-to-key map to keep field wiring centralized.

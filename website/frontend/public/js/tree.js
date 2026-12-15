@@ -14,6 +14,7 @@ const GENE_COLORS = {
   mxaF: "#f59e0b",
   xoxF: "#10b981",
   exaF: "#c084fc",
+  mxaJ: "#f97316",
 }
 
 const DEFAULT_GENE_COLOR = "#9ca3af"
@@ -97,15 +98,24 @@ function isGenomeId(value) {
   return /^(GB|RS)_(GCA|GCF)_\d+\.\d+$/i.test(String(value || "").trim())
 }
 
+function normalizeContigId(value) {
+  return String(value || "")
+    .trim()
+    .replace(/_\d+(?:_[A-Z])?$/i, "")
+    .toUpperCase()
+}
+
 function getGenomeContigLookupKey(value) {
-  const parts = normalizeTreeIdentifier(value).split("|")
+  const parts = normalizeTreeIdentifier(value)
+    .split("|")
+    .map((part) => part.trim())
   const genomeIndex = parts.findIndex(isGenomeId)
 
   if (genomeIndex === -1 || genomeIndex + 1 >= parts.length) {
     return ""
   }
 
-  return `${parts[genomeIndex]}|${parts[genomeIndex + 1]}`
+  return `${parts[genomeIndex].toUpperCase()}|${normalizeContigId(parts[genomeIndex + 1])}`
 }
 
 function addLookupValue(lookup, key, value) {
@@ -118,11 +128,22 @@ function createMetadataLookup(metadata) {
   const lookup = new Map()
 
   Object.keys(metadata).forEach((key) => {
+    const nodeMeta = metadata[key]
     addLookupValue(lookup, normalizeTreeIdentifier(key), key)
     addLookupValue(lookup, canonicalLookupKey(key), key)
     addLookupValue(lookup, getGenomeContigLookupKey(key), key)
     addLookupValue(lookup, normalizePqqIdentifier(key), key)
-    addLookupValue(lookup, normalizePqqIdentifier(metadata[key] && metadata[key].hit), key)
+    addLookupValue(lookup, normalizePqqIdentifier(nodeMeta && nodeMeta.hit), key)
+
+    // Current metadata is grouped by operon rather than keyed by the tree's
+    // terminal protein ID. Index every operon gene so the PQQ leaf resolves
+    // to its exact metadata record before falling back to genome + contig.
+    const genes = nodeMeta && nodeMeta.operon && nodeMeta.operon.genes
+    if (Array.isArray(genes)) {
+      genes.forEach((gene) => {
+        addLookupValue(lookup, normalizePqqIdentifier(gene && gene.gene_id), key)
+      })
+    }
   })
 
   return lookup
@@ -286,6 +307,30 @@ function resolveMetadataKey(rawLabel, metadata) {
   }
 
   return null
+}
+
+function metadataFromTreeLabel(rawLabel) {
+  const parts = normalizeTreeIdentifier(rawLabel)
+    .split("|")
+    .map((part) => part.trim())
+  if (parts.length < 5) return null
+
+  const dependence = Number(parts[2])
+  return {
+    organism: parts[1],
+    genome: parts[3],
+    hit: parts[4],
+    contig: normalizeContigId(parts[4]),
+    taxonomy: parts[0],
+    location: "Not available",
+    metal_dependence:
+      dependence === 1
+        ? "Lanthanide-dependent"
+        : dependence === 0
+          ? "Calcium-dependent"
+          : "Not available",
+    operon: null,
+  }
 }
 
 function normalizeText(value, fallback = "Not available") {
@@ -495,7 +540,18 @@ if (treeContainer) {
 
     labels.forEach((label) => {
       const rawId = label.textContent.trim().replace(/'/g, "") // remove quotes
-      const id = resolveMetadataKey(rawId, metadata)
+      let id = resolveMetadataKey(rawId, metadata)
+
+      // Some leaves (notably AFDB records) are not represented in the
+      // operon-grouped metadata. Their visible tree fields still provide a
+      // useful tooltip and keep every sequence leaf interactive.
+      if (!id) {
+        const fallbackMetadata = metadataFromTreeLabel(rawId)
+        if (fallbackMetadata) {
+          id = rawId
+          metadata[id] = fallbackMetadata
+        }
+      }
 
       if (!id || !metadata[id]) return // skip label if not in metadata
 

@@ -183,12 +183,17 @@ def post_result(
         raise HTTPException(status_code=400, detail="Invalid result payload")
 
     if job.include_in_database:
-        cluster_result = next(
-            (data for filename, _, data in attachments if filename == "nif_clusters.csv"),
+        database_result = next(
+            (
+                data
+                for preferred_filename in ("final.csv", "nif_clusters.csv")
+                for filename, _, data in attachments
+                if filename == preferred_filename
+            ),
             None,
         )
-        if cluster_result is not None:
-            rows = list(csv.DictReader(io.StringIO(cluster_result.decode("utf-8-sig"))))
+        if database_result is not None:
+            rows = list(csv.DictReader(io.StringIO(database_result.decode("utf-8-sig"))))
             session.exec(
                 delete(UserDatabaseRecord).where(UserDatabaseRecord.job_id == job.id)
             )
@@ -255,7 +260,12 @@ def post_result(
         job=job,
         status=JobStatus.complete,
         result_filename=next(
-            (filename for filename, _, _ in attachments if filename == "nif_clusters.csv"),
+            (
+                filename
+                for preferred_filename in ("final.csv", "nif_clusters.csv")
+                for filename, _, _ in attachments
+                if filename == preferred_filename
+            ),
             attachments[0][0],
         ),
         email_status=email_status,

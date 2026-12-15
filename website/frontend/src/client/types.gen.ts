@@ -83,7 +83,7 @@ export type PrivateUserCreate = {
 };
 
 export type PublicJobCreate = {
-    user_email: string;
+    user_email?: (string | null);
     filename: string;
     file_size_bytes: number;
     use_prodigal?: boolean;

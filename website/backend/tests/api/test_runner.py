@@ -223,7 +223,7 @@ def test_runner_post_opted_in_result_adds_user_database_records(
         b"uploaded-genome,Uploaded organism,1\n"
     )
     payload = {
-        "filename": "nif_clusters.csv",
+        "filename": "final.csv",
         "content_type": "text/csv",
         "data_base64": base64.b64encode(csv_bytes).decode(),
     }

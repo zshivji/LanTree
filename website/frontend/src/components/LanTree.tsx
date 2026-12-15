@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 
 const API_BASE = `${import.meta.env.VITE_API_URL}/api/v1`
 const UPLOAD_CHUNK_SIZE = 25 * 1024 * 1024
@@ -432,8 +432,124 @@ interface OperonMetadata {
   } | null
 }
 
+interface BlastMatch {
+  query: string
+  subject: string
+  percentIdentity: string
+  eValue: string
+  bitScore: number
+  alignmentLength: number
+  organism: string
+  metalDependence: string
+}
+
+type ReferenceMetadata = Record<
+  string,
+  { organism?: string; metal_dependence?: string }
+>
+
+function normalizeTreeIdentifier(value: string) {
+  const fullValue = value.trim().replace(/^'+|'+$/g, "")
+  const parts = fullValue.split("|").map((part) => part.trim()).filter(Boolean)
+  const raw = (parts.length > 1 ? parts[parts.length - 1] : fullValue).replace(
+    /_A$/i,
+    "",
+  )
+  if (/^AFDB:/i.test(raw)) return raw.toUpperCase()
+  return raw.replace(/:(\d+)$/, "_$1").toUpperCase()
+}
+
+function parseBestBlastMatches(text: string, metadata: ReferenceMetadata) {
+  const rows = text
+    .split(/\r?\n/)
+    .map((line) => line.trim().split("\t"))
+    .filter((row) => row.length >= 12 && row[0] && row[1])
+  const bestByQuery = new Map<string, string[]>()
+
+  for (const row of rows) {
+    const previous = bestByQuery.get(row[0])
+    const isBetter =
+      !previous ||
+      Number(row[10]) < Number(previous[10]) ||
+      (Number(row[10]) === Number(previous[10]) &&
+        (Number(row[11]) > Number(previous[11]) ||
+          (Number(row[11]) === Number(previous[11]) &&
+            (Number(row[2]) > Number(previous[2]) ||
+              (Number(row[2]) === Number(previous[2]) &&
+                Number(row[3]) > Number(previous[3]))))))
+    if (isBetter) bestByQuery.set(row[0], row)
+  }
+
+  return Array.from(bestByQuery.values()).map((row): BlastMatch => {
+    const normalizedSubject = normalizeTreeIdentifier(row[1])
+    const reference =
+      metadata[normalizedSubject] ?? metadata[`AFDB:${normalizedSubject}`]
+    return {
+      query: row[0],
+      subject: row[1],
+      percentIdentity: row[2],
+      alignmentLength: Number(row[3]),
+      eValue: row[10],
+      bitScore: Number(row[11]),
+      organism: reference?.organism || normalizedSubject,
+      metalDependence: reference?.metal_dependence || "Not available",
+    }
+  })
+}
+
+function ReferenceTree({ matches }: { matches: BlastMatch[] }) {
+  const containerRef = useRef<HTMLDivElement>(null)
+  const [svg, setSvg] = useState<string | null>(null)
+  const [treeError, setTreeError] = useState(false)
+  const matchIds = useMemo(
+    () => new Set(matches.map((match) => normalizeTreeIdentifier(match.subject))),
+    [matches],
+  )
+
+  useEffect(() => {
+    fetch("/images/LanTree-tree20.svg")
+      .then((response) => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`)
+        return response.text()
+      })
+      .then(setSvg)
+      .catch(() => setTreeError(true))
+  }, [])
+
+  useEffect(() => {
+    if (!svg || !containerRef.current) return
+    containerRef.current.querySelectorAll("svg text").forEach((label) => {
+      if (!matchIds.has(normalizeTreeIdentifier(label.textContent || ""))) return
+      label.setAttribute("font-weight", "bold")
+      label.setAttribute("stroke", "#ffd84d")
+      label.setAttribute("stroke-width", "3")
+      label.setAttribute("stroke-linejoin", "round")
+      label.setAttribute("paint-order", "stroke fill")
+      label.setAttribute("vector-effect", "non-scaling-stroke")
+      label.classList.add("reference-tree-match")
+    })
+  }, [matchIds, svg])
+
+  if (treeError) {
+    return <div style={alertStyle("warn")}>The reference tree could not be loaded.</div>
+  }
+  if (!svg) return <div style={alertStyle("info")}>Loading reference tree...</div>
+
+  return (
+    <>
+      <style>{`.reference-tree-match { filter: drop-shadow(0 0 2px #fff4a8) drop-shadow(0 0 4px #ffd84d) drop-shadow(0 0 7px #ffc400); }`}</style>
+      <div
+        ref={containerRef}
+        aria-label="PQQ reference tree with best BLAST matches highlighted in yellow"
+        style={{ width: "100%", overflowX: "auto" }}
+        dangerouslySetInnerHTML={{ __html: svg }}
+      />
+    </>
+  )
+}
+
 const RESULT_COLUMNS = [
-  { label: "Genome ID", headers: ["GenomeID", "Genome ID", "genome_id"] },
+  { label: "File", headers: ["GenomeID", "Genome ID", "genome_id"] },
   { label: "Contig", headers: ["contig", "Contig"] },
   { label: "Location", headers: ["Location"] },
   {
@@ -613,15 +729,22 @@ function OperonDiagram({ item }: { item: OperonMetadata }) {
           const geneStart = Number(gene.start)
           const geneEnd = Number(gene.end)
           const direction = normalizeDirection(gene.direction)
-          const label = String(gene.gene_name || gene.gene_id || "")
-          const color = geneColor(label)
+          const geneName = String(gene.gene_name || "").trim()
+          const hideGeneName = !geneName || /^WP/i.test(geneName)
+          const displayLabel = hideGeneName ? "" : geneName
+          const color = geneColor(geneName)
           const left = leftPad + ((geneStart - start) / span) * usableWidth
           const width = Math.max(1.5, ((geneEnd - geneStart) / span) * usableWidth)
-          const title = `${label || "Gene"} | ${gene.gene_id || "No ID"} | ${direction} | ${geneStart}-${geneEnd}`
+          const title = [
+            ...(displayLabel ? [displayLabel] : []),
+            direction,
+            `${geneStart}-${geneEnd}`,
+            ...(gene.product ? [String(gene.product)] : []),
+          ].join(" | ")
 
           return (
             <div
-              key={`${gene.gene_id ?? label}-${geneStart}-${geneEnd}`}
+              key={`${gene.gene_id ?? geneName}-${geneStart}-${geneEnd}`}
               title={title}
               style={{
                 position: "absolute",
@@ -649,7 +772,7 @@ function OperonDiagram({ item }: { item: OperonMetadata }) {
                   whiteSpace: "nowrap",
                 }}
               >
-                {label}
+                {displayLabel}
               </div>
               {direction === "reverse" && (
                 <div
@@ -706,7 +829,7 @@ function OperonDiagram({ item }: { item: OperonMetadata }) {
 function CitingBanner() {
   return (
     <div style={styles.cite}>
-      <strong style={{ color: theme.green }}>Please cite:</strong> LanTree: Interactive Lanthanide Dependent Enzyme Database, Shivji (2026)· <a href="https://doi.org/10.5281/zenodo.21909831">doi: 10.5281/zenodo.21909831</a> · Check out our <a href="https://github.com/zshivji/LanTree" target="_blank" rel="noopener">GitHub!</a>{" "}
+      <strong style={{ color: theme.green }}>Please cite:</strong> LanTree: Interactive Lanthanide Dependent Enzyme Database, Shivji (2026)· MIT License · Check out our <a href="https://github.com/zshivji/LanTree" target="_blank" rel="noopener">GitHub!</a>{" "}
       {/* <span style={{ color: theme.textDim }}>
         Predicting and classifying nitrogenase sequences from metagenomes using
         LanTree.
@@ -726,6 +849,7 @@ function UploadPage({ onSubmit }: UploadPageProps) {
   const [useProdigal, setUseProdigal] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [loading, setLoading] = useState(false)
+  const [sampleLoading, setSampleLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
@@ -743,15 +867,35 @@ function UploadPage({ onSubmit }: UploadPageProps) {
     handleFile(e.dataTransfer.files[0])
   }
 
+  const loadSampleFile = async () => {
+    setError(null)
+    setSampleLoading(true)
+    try {
+      const response = await fetch("/examples/sample.fasta")
+      if (!response.ok) {
+        throw new Error(`sample.fasta is unavailable (HTTP ${response.status})`)
+      }
+      const sampleText = await response.text()
+      if (!sampleText.trimStart().startsWith(">")) {
+        throw new Error("sample.fasta is missing or is not valid FASTA text")
+      }
+      const sample = new File([sampleText], "sample.fasta", {
+        type: "text/plain",
+      })
+      handleFile(sample)
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Unknown error"
+      setError(`Could not load sample data: ${message}`)
+    } finally {
+      setSampleLoading(false)
+    }
+  }
+
   const handleSubmit = async () => {
     if (!selectedFile)
       return setError("Please provide sequences or upload a FASTA file.")
     if (selectedFile.size === 0)
       return setError("The selected FASTA file is empty.")
-    if (!email.trim())
-      return setError(
-        "Please provide an email address for results notification.",
-      )
     setError(null)
     setLoading(true)
     setUploadProgress(0)
@@ -760,7 +904,7 @@ function UploadPage({ onSubmit }: UploadPageProps) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          user_email: email,
+          user_email: email.trim() || null,
           filename: selectedFile.name,
           file_size_bytes: selectedFile.size,
           include_in_database: includeInDatabase,
@@ -812,7 +956,7 @@ function UploadPage({ onSubmit }: UploadPageProps) {
         setUploadProgress(Math.round((offset / selectedFile.size) * 100))
       }
 
-      onSubmit({ jobId: data.id, email, useProdigal })
+      onSubmit({ jobId: data.id, email: email.trim(), useProdigal })
     } catch (err) {
       const message = err instanceof Error ? err.message : "Unknown error"
       setError(`Could not submit job: ${message}`)
@@ -893,7 +1037,7 @@ function UploadPage({ onSubmit }: UploadPageProps) {
               }}
             /> */}
 
-            <label style={styles.label}>Upload FASTA file</label>
+            <label style={styles.label}>Upload FASTA file (.fasta, .fa, .faa, .fna)</label>
 
             <div
               style={{
@@ -974,10 +1118,10 @@ function UploadPage({ onSubmit }: UploadPageProps) {
                     fontWeight: 600,
                   }}
                 >
-                  Predict CDS with Prodigal
+                  Predict CDS with Prodigal (prokaryotic sequences only)
                 </div>
                 <div style={styles.checkboxLabel}>
-                  If your input is nucleotide (DNA) sequences, LanTree can run
+                  If your input is prokaryotic nucleotide (DNA) sequences, LanTree can run
                   Prodigal to predict coding sequences before classification. Do
                   not check this for protein sequences.
                 </div>
@@ -1020,7 +1164,7 @@ function UploadPage({ onSubmit }: UploadPageProps) {
           <div style={{ ...styles.sidebar, marginTop: "12px" }}>
             <div style={styles.sidebarTitle}>Limits</div>
             <p style={styles.sidebarText}>Max runtime: 72 hours</p>
-            <p style={styles.sidebarText}>Max file size: 20GB</p>
+            <p style={styles.sidebarText}>Max file size: 10GB</p>
             <p style={styles.sidebarText}>Results stored for: 2 weeks</p>
             <p
               style={{
@@ -1032,6 +1176,43 @@ function UploadPage({ onSubmit }: UploadPageProps) {
               Download results promptly — they will be delted after two weeks or in the event of a
               server crash.
             </p>
+          </div>
+
+          <div style={{ ...styles.sidebar, marginTop: "12px" }}>
+            <div style={styles.sidebarTitle}>Sample data</div>
+            <p style={styles.sidebarText}>
+              Load an example FASTA into the form, or download it to inspect
+              the expected sequence formatting.
+            </p>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "8px",
+                flexWrap: "wrap",
+              }}
+            >
+              <button
+                type="button"
+                style={{ ...styles.btnSecondary, padding: "7px 12px" }}
+                onClick={loadSampleFile}
+                disabled={sampleLoading || loading}
+              >
+                {sampleLoading ? "Loading sample..." : "Load sample data"}
+              </button>
+              <a
+                href="/examples/sample.fasta"
+                download="sample.fasta"
+                style={{
+                  ...styles.btnSecondary,
+                  display: "inline-block",
+                  padding: "7px 12px",
+                  textDecoration: "none",
+                }}
+              >
+                Download sample
+              </a>
+            </div>
           </div>
         </div>
       </div>
@@ -1182,6 +1363,8 @@ function WaitingPage({ jobId, onSuccess, onNoResults, onFailure }: WaitingPagePr
 // --- Results page ---
 function ResultsPage({ jobId, resultFilename, onReset }: ResultsPageProps) {
   const [results, setResults] = useState<ResultsData | null>(null)
+  const [blastMatches, setBlastMatches] = useState<BlastMatch[]>([])
+  const [blastAvailable, setBlastAvailable] = useState(true)
   const [operonMetadata, setOperonMetadata] = useState<Record<
     string,
     OperonMetadata
@@ -1216,6 +1399,25 @@ function ResultsPage({ jobId, resultFilename, onReset }: ResultsPageProps) {
           }
         } catch {
           setOperonMetadata(null)
+        }
+
+        try {
+          const [blastRes, referenceRes] = await Promise.all([
+            fetch(resultDownloadUrl(jobId, "pqq_best_blast.tsv")),
+            fetch("/results/metadata.json"),
+          ])
+          if (!blastRes.ok || !referenceRes.ok) {
+            throw new Error("Reference-match data is unavailable")
+          }
+          const [blastText, referenceMetadata] = await Promise.all([
+            blastRes.text(),
+            referenceRes.json() as Promise<ReferenceMetadata>,
+          ])
+          setBlastMatches(parseBestBlastMatches(blastText, referenceMetadata))
+          setBlastAvailable(true)
+        } catch {
+          setBlastMatches([])
+          setBlastAvailable(false)
         }
       } catch (err) {
         const message = err instanceof Error ? err.message : "Unknown error"
@@ -1430,6 +1632,49 @@ function ResultsPage({ jobId, resultFilename, onReset }: ResultsPageProps) {
           </>
         )}
       </div>
+
+      {!loading && !error && (
+        <div style={styles.card}>
+          <div style={styles.cardTitle}>Best Reference Tree Match</div>
+          {!blastAvailable && (
+            <div style={alertStyle("warn")}>
+              Reference-match data is not available for this job.
+            </div>
+          )}
+          {blastAvailable && blastMatches.length === 0 && (
+            <div style={alertStyle("warn")}>No reference BLAST match was found.</div>
+          )}
+          {blastMatches.length > 0 && (
+            <>
+              <ReferenceTree matches={blastMatches} />
+              <div style={{ overflowX: "auto", marginTop: "14px" }}>
+                <table style={styles.table}>
+                  <thead>
+                    <tr>
+                      <th style={styles.th}>Query</th>
+                      <th style={styles.th}>Organism</th>
+                      <th style={styles.th}>Percent identity</th>
+                      <th style={styles.th}>E-value</th>
+                      <th style={styles.th}>Ln dependence</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {blastMatches.map((match) => (
+                      <tr key={match.query}>
+                        <td style={styles.td}>{match.query}</td>
+                        <td style={styles.td}>{match.organism}</td>
+                        <td style={styles.td}>{match.percentIdentity}%</td>
+                        <td style={styles.td}>{match.eValue}</td>
+                        <td style={styles.td}>{match.metalDependence}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </div>
+      )}
 
       {!loading && !error && (
         <div style={styles.card}>
@@ -1681,6 +1926,9 @@ export default function LanTree() {
           </a>
           <a href="/database" style={styles.headerLink}>
             Database
+          </a>
+          <a href="/help" style={styles.headerLink}>
+            Help
           </a>
           {/* <a href="/classify" style={styles.headerLinkActive}>
             Upload

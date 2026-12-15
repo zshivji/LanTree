@@ -360,7 +360,11 @@ export const PrivateUserCreateSchema = {
 export const PublicJobCreateSchema = {
     properties: {
         user_email: {
-            type: 'string',
+            anyOf: [{
+                type: 'string'
+            }, {
+                type: 'null'
+            }],
             title: 'User Email'
         },
         filename: {
@@ -391,7 +395,7 @@ export const PublicJobCreateSchema = {
         }
     },
     type: 'object',
-    required: ['user_email', 'filename', 'file_size_bytes'],
+    required: ['filename', 'file_size_bytes'],
     title: 'PublicJobCreate'
 } as const;
 

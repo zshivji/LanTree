@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LanTree - Help</title>
+  <link rel="icon" type="image/x-icon" href="./assets/images/La.ico" />
+  <link rel="stylesheet" href="./css/style-about.css" />
+  <link rel="stylesheet" href="./css/style-help.css" />
+  <link rel="stylesheet" href="./css/site-header.css" />
+</head>
+
+<body>
+  <div id="root">
+    <header>
+      <div class="header">
+        <a href="/" class="logo">LanTree <span class="logo-badge">Help</span></a>
+        <nav class="header__navigation" aria-label="Primary navigation">
+          <a href="/">Phylogeny</a>
+          <a href="/database">Database</a>
+          <a href="/classify">Upload</a>
+          <a href="/help" aria-current="page">Help</a>
+          <a href="/about">About</a>
+        </nav>
+      </div>
+    </header>
+
+    <hr class="header-separator">
+
+    <main>
+      <section class="intro">
+        <p class="eyebrow">Documentation</p>
+        <h1>Using LanTree</h1>
+        <p class="lede">Explore known PQQ-dependent dehydrogenases, classify your own sequences, and interpret LanTree predictions.</p>
+      </section>
+
+      <nav class="help-contents" aria-label="Help page sections">
+        <a href="#overview">1. Website overview</a>
+        <a href="#upload">2. Uploading sequences</a>
+        <a href="#results">3. Interpreting results</a>
+      </nav>
+
+      <section class="help-section" id="overview">
+        <p class="section-label">1. Website overview</p>
+        <h2>Three ways to use LanTree</h2>
+        <div class="feature-grid">
+          <article class="help-card">
+            <h3>Phylogenetic tree</h3>
+            <p>Browse representative PQQ-dependent dehydrogenases in evolutionary context. Search by organism, accession, taxonomy, provenance, or predicted metal dependence. Hover over a label for metadata and click it for a detailed record.</p>
+            <a href="/">Open the phylogeny →</a>
+          </article>
+          <article class="help-card">
+            <h3>Database</h3>
+            <p>Search the complete annotation table, compare taxonomy and environmental metadata, and download the current records as CSV or FASTA.</p>
+            <a href="/database">Browse the database →</a>
+          </article>
+          <article class="help-card">
+            <h3>Upload</h3>
+            <p>Submit protein sequences or nucleotide contigs for PQQ-dependent dehydrogenase detection and metal-dependence classification. Completed jobs include a results table and downloadable files.</p>
+            <a href="/classify">Classify sequences →</a>
+          </article>
+        </div>
+      </section>
+
+      <section class="help-section" id="upload">
+        <p class="section-label">2. Uploading sequences</p>
+        <h2>Submit a FASTA file</h2>
+        <ol class="steps">
+          <li>
+            <div>
+              <h3>Prepare your input</h3>
+              <p>Use a FASTA file with a <code>.fasta</code>, <code>.fa</code>, <code>.fna</code>, <code>.faa</code>, or <code>.txt</code> extension. Protein FASTA files can be submitted directly. For nucleotide contigs, LanTree can predict coding sequences for you.</p>
+            </div>
+          </li>
+          <li>
+            <div>
+              <h3>Choose notification and contribution options</h3>
+              <p>Email is optional. Add one only if you want a completion or failure notification. “Include my results in LanTree” permits incorporation into the public database; an ORCID iD is optional and is used for contributor attribution.</p>
+            </div>
+          </li>
+          <li>
+            <div>
+              <h3>Select the file</h3>
+              <p>Drag the FASTA file into the upload box or click the box to browse. Confirm that the displayed filename is the file you intend to analyze.</p>
+            </div>
+          </li>
+          <li>
+            <div>
+              <h3>Set the Prodigal option correctly</h3>
+              <p>Enable <strong>Predict CDS with Prodigal</strong> for nucleotide DNA or metagenomic contigs. Leave it disabled for protein sequences.</p>
+            </div>
+          </li>
+          <li>
+            <div>
+              <h3>Submit and retain the job link</h3>
+              <p>Select <strong>Submit</strong> and keep the resulting URL. You can reopen that link to check the job without an email address. Download completed results promptly because server-side files are temporary.</p>
+            </div>
+          </li>
+        </ol>
+        <div class="help-callout"><strong>Common mistake:</strong> enabling Prodigal for an amino-acid FASTA, or leaving it disabled for raw nucleotide contigs.</div>
+      </section>
+
+      <section class="help-section" id="results">
+        <p class="section-label">3. Interpreting results</p>
+        <h2>Example completed job</h2>
+        <p>This walkthrough uses <a href="https://lantree.caltech.edu/classify?job=de344247-bd04-4efb-9ee7-af00d6fcd2a0">job <code>de344247-bd04-4efb-9ee7-af00d6fcd2a0</code></a>, submitted as <code>MSH_SC-1-3__binette_bin19.fa</code>. LanTree found two candidate PQQ-dependent dehydrogenases.</p>
+
+        <div class="example-summary" aria-label="Example result summary">
+          <div><strong>2</strong><span>matches</span></div>
+          <div><strong>1</strong><span>contig</span></div>
+          <div><strong>2 Ln</strong><span>metal predictions</span></div>
+        </div>
+
+        <div class="example-table-wrap">
+          <table class="example-table">
+            <thead>
+              <tr>
+                <th>Protein</th>
+                <th>Location</th>
+                <th>Length</th>
+                <th>Orientation</th>
+                <th>Metal dependence</th>
+                <th>Group</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>NODE_430…_31</code></td>
+                <td>36,650–38,473</td>
+                <td>600 aa</td>
+                <td>+1 (forward)</td>
+                <td><span class="result-tag">Ln</span></td>
+                <td>MxaF</td>
+              </tr>
+              <tr>
+                <td><code>NODE_430…_43</code></td>
+                <td>47,542–49,260</td>
+                <td>532 aa</td>
+                <td>−1 (reverse)</td>
+                <td><span class="result-tag">Ln</span></td>
+                <td>Unassigned</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>What each result field means</h3>
+        <dl class="result-definitions">
+          <div><dt>File</dt><dd>The submitted dataset or predicted-protein collection containing the match.</dd></div>
+          <div><dt>Contig</dt><dd>The input sequence on which the predicted gene occurs. Both example hits occur on <code>NODE_430_length_75654_cov_4.735538</code>.</dd></div>
+          <div><dt>Location</dt><dd>The nucleotide coordinate interval of the predicted coding sequence on its contig.</dd></div>
+          <div><dt>Sequence length</dt><dd>The predicted protein length in amino acids.</dd></div>
+          <div><dt>Orientation</dt><dd><code>1</code> is the forward strand and <code>-1</code> is the reverse strand.</dd></div>
+          <div><dt>Metal dependence</dt><dd><strong>Ln</strong> indicates a predicted lanthanide-dependent enzyme; <strong>Ca</strong> indicates predicted calcium dependence. This is a sequence-based prediction, based on the presence of the conserved <a href="https://www.jbc.org/article/S0021-9258(17)49416-6/fulltext"target="_blank" rel="noopener">D-x-D motif</a>.</dd></div>
+          <div><dt>Group</dt><dd>A family-level classification such as MxaF. A blank value means the sequence passed PQQ-dehydrogenase detection but was not assigned confidently to a displayed group.</dd></div>
+        </dl>
+
+        <h3>Reading this example</h3>
+        <p>The example contig contains two PQQ-dependent dehydrogenase candidates. Both carry the residue pattern used by LanTree to predict lanthanide dependence. The first is classified as MxaF; the second remains group-unassigned, so its PQQ and metal predictions can still be considered while its family identity should be treated as unresolved.</p>
+
+        <h3>Downloads and follow-up</h3>
+        <ul>
+          <li><strong><code>final.csv</code></strong> contains the complete per-hit annotations used in the results table.</li>
+          <li><strong>Cluster/operon CSV and diagrams</strong> place hits in their local genomic context when neighborhood metadata is available.</li>
+          <li><strong>FASTA downloads</strong> provide matched sequences for alignment, phylogenetic analysis, or manual validation.</li>
+        </ul>
+        <!-- <div class="help-callout"><strong>Interpret cautiously:</strong> LanTree predictions are computational annotations. Validate important assignments with phylogeny, genomic context, conserved residues, and experimental evidence where possible.</div> -->
+      </section>
+    </main>
+
+    <footer>
+      <p><strong>Citation:</strong> LanTree: Interactive Lanthanide Dependent Enzyme Database, Shivji (2026) · <a href="https://github.com/zshivji/LanTree" target="_blank" rel="noopener">GitHub</a></p>
+    </footer>
+  </div>
+</body>
+
+</html>

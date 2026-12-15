@@ -6,6 +6,22 @@ from sqlmodel import Session, select
 from app.models import Contributor, Job, JobStatus
 
 
+def test_public_job_accepts_missing_email(client: TestClient, db: Session):
+    response = client.post(
+        "/api/v1/classify/",
+        json={
+            "filename": "anonymous.fasta",
+            "file_size_bytes": 10,
+            "sequences": ">seq1\nMKK\n",
+        },
+    )
+
+    assert response.status_code == 200
+    job = db.get(Job, response.json()["id"])
+    assert job is not None
+    assert job.user_email is None
+
+
 def test_public_job_records_database_consent_and_orcid(
     client: TestClient, db: Session, monkeypatch, tmp_path
 ):

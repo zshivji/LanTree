@@ -48,7 +48,7 @@ def _notify_job_submitted(job: Job) -> None:
 
 
 class PublicJobCreate(SQLModel):
-    user_email: EmailStr
+    user_email: EmailStr | None = None
     filename: str
     file_size_bytes: int
     use_prodigal: bool = False
