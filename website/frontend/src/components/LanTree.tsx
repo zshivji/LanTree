@@ -1867,7 +1867,9 @@ type View = "upload" | "waiting" | "results" | "no-results" | "failure"
 
 export default function LanTree() {
   useEffect(() => {
-    const measurementId = "G-89SKEBYC49"
+    document.title = "LanTree - Upload"
+
+    const measurementId = "G-29RF7N32WC"
     const scriptId = "google-gtag"
     const dataLayerWindow = window as Window & {
       dataLayer?: unknown[][]
